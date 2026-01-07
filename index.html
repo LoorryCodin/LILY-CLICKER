@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Love for Lily 💖</title>
+
+<style>
+html,body{
+  margin:0;
+  padding:0;
+  font-family:"Comic Sans MS",system-ui;
+  background:radial-gradient(circle at top,#6a2c3a,#1a0d12);
+  color:#ffd6de;
+}
+
+#game{
+  display:flex;
+  justify-content:center;
+  gap:40px;
+  padding:30px;
+  flex-wrap:wrap;
+}
+
+#left{text-align:center;min-width:280px;}
+#right{
+  background:rgba(0,0,0,.6);
+  border-radius:18px;
+  padding:20px;
+  min-width:260px;
+  max-height:80vh;
+  overflow-y:auto;
+}
+
+h1{margin:0 0 10px;}
+.stat{font-size:15px;margin:4px 0;}
+
+.heart{
+  position:relative;
+  width:150px;
+  height:135px;
+  background:#ff4d6d;
+  transform:rotate(-45deg);
+  margin:70px auto 20px;
+  cursor:pointer;
+  transition:.1s;
+}
+.heart::before,.heart::after{
+  content:"";
+  position:absolute;
+  width:150px;
+  height:135px;
+  background:#ff4d6d;
+  border-radius:50%;
+}
+.heart::before{top:-75px;left:0;}
+.heart::after{left:75px;top:0;}
+.heart.click{transform:rotate(-45deg) scale(1.12);}
+
+.float{
+  position:absolute;
+  pointer-events:none;
+  animation:floatUp 1s ease forwards;
+}
+@keyframes floatUp{
+  from{opacity:1;transform:translateY(0)}
+  to{opacity:0;transform:translateY(-40px)}
+}
+
+.upgrade{
+  background:#444;
+  margin:8px 0;
+  padding:10px;
+  border-radius:10px;
+  cursor:pointer;
+  font-size:14px;
+}
+.upgrade.locked{opacity:.35;cursor:not-allowed}
+.upgrade span{float:right}
+
+button{
+  margin:6px;
+  padding:6px 10px;
+  border-radius:8px;
+  border:none;
+  cursor:pointer;
+}
+.blue{background:#3a7bd5;color:white}
+.gray{background:#666;color:white}
+.danger{background:#b00020;color:white}
+
+#flash{
+  position:fixed;
+  inset:0;
+  background:white;
+  opacity:0;
+  pointer-events:none;
+}
+.flash{animation:flash .5s}
+@keyframes flash{
+  0%{opacity:0}
+  40%{opacity:.7}
+  100%{opacity:0}
+}
+
+@media(max-width:768px){
+  #game{flex-direction:column;align-items:center}
+}
+</style>
+</head>
+
+<body>
+
+<div id="flash"></div>
+
+<div id="game">
+  <div id="left">
+    <h1>Love for Lily: <span id="love">0</span> 💖</h1>
+    <div class="stat">Love per second: <span id="cps">0</span></div>
+    <div class="stat">Love per click: <span id="lpc">1</span></div>
+    <div class="stat">Ascension Multiplier: x<span id="mult">1</span></div>
+
+    <button class="blue" id="ascendBtn">🔄 Ascend</button>
+    <button class="gray" id="muteBtn">🔊 Music ON</button>
+    <button class="danger" id="resetBtn">🗑 Reset Save</button>
+
+    <div class="heart" id="heart"></div>
+  </div>
+
+  <div id="right">
+    <h2>🧬 Blob Upgrades</h2>
+    <div id="shop"></div>
+  </div>
+</div>
+
+<script>
+let love=0,cps=0,lpc=1,multiplier=1;
+
+/* ===== UPGRADES (UNCHANGED) ===== */
+const upgrades=[
+  {name:"🟢 Normal Blob",type:"cps",chain:"cps",gain:5,baseCost:20,cost:20,bought:0},
+  {name:"🟣 Thick Blob",type:"cps",chain:"cps",gain:30,baseCost:80,cost:80,bought:0},
+  {name:"🔵 Smooth Blob",type:"cps",chain:"cps",gain:150,baseCost:300,cost:300,bought:0},
+  {name:"🟡 Juicy Blob",type:"cps",chain:"cps",gain:800,baseCost:1200,cost:1200,bought:0},
+  {name:"🟠 Golden Blob",type:"cps",chain:"cps",gain:5000,baseCost:6000,cost:6000,bought:0},
+  {name:"💎 Divine Blob",type:"cps",chain:"cps",gain:30000,baseCost:30000,cost:30000,bought:0},
+  {name:"🌋 Volcanic Blob",type:"cps",chain:"cps",gain:150000,baseCost:180000,cost:180000,bought:0},
+  {name:"🌌 Cosmic Blob",type:"cps",chain:"cps",gain:600000,baseCost:750000,cost:750000,bought:0},
+
+  {name:"💗 Soft Blob",type:"click",chain:"click",gain:2,baseCost:50,cost:50,bought:0},
+  {name:"🔥 Passion Blob",type:"click",chain:"click",gain:10,baseCost:300,cost:300,bought:0},
+  {name:"⚡ Hyper Blob",type:"click",chain:"click",gain:50,baseCost:2000,cost:2000,bought:0},
+  {name:"💥 Omega Blob",type:"click",chain:"click",gain:300,baseCost:12000,cost:12000,bought:0},
+  {name:"🌠 Starfall Blob",type:"click",chain:"click",gain:1500,baseCost:90000,cost:90000,bought:0},
+  {name:"👑 Royal Blob",type:"click",chain:"click",gain:5000,baseCost:400000,cost:400000,bought:0}
+];
+
+function isLocked(index){
+  const u=upgrades[index];
+  for(let i=index-1;i>=0;i--){
+    if(upgrades[i].chain===u.chain){
+      return upgrades[i].bought===0;
+    }
+  }
+  return false;
+}
+
+function updateUI(){
+  love=Math.floor(love);
+  loveEl.textContent=love;
+  cpsEl.textContent=cps;
+  lpcEl.textContent=lpc;
+  multEl.textContent=multiplier.toFixed(2);
+
+  shop.innerHTML="";
+  upgrades.forEach((u,i)=>{
+    const d=document.createElement("div");
+    d.className="upgrade"+(isLocked(i)?" locked":"");
+    d.innerHTML=`${u.name} (+${u.gain} ${u.type}) — ${u.cost} 💖 <span>x${u.bought}</span>`;
+    if(!isLocked(i)) d.onclick=()=>buy(i);
+    shop.appendChild(d);
+  });
+}
+
+function buy(i){
+  const u=upgrades[i];
+  if(love<u.cost)return;
+  love-=u.cost;
+  u.bought++;
+  u.cost=Math.floor(u.cost*2.15);
+  u.type==="cps"?cps+=u.gain:lpc+=u.gain;
+  save();updateUI();
+}
+
+heart.onclick=()=>{
+  love+=lpc*multiplier;
+  heart.classList.add("click");
+  setTimeout(()=>heart.classList.remove("click"),100);
+  save();updateUI();
+};
+
+ascendBtn.onclick=()=>{
+  multiplier+=0.25;
+  love=0;cps=0;lpc=1;
+  upgrades.forEach(u=>{u.bought=0;u.cost=u.baseCost});
+  flash.classList.add("flash");
+  setTimeout(()=>flash.classList.remove("flash"),500);
+  save();updateUI();
+};
+
+resetBtn.onclick=()=>{
+  if(confirm("Reset everything?")){
+    localStorage.removeItem("loveSave");
+    location.reload();
+  }
+};
+
+function save(){
+  localStorage.setItem("loveSave",JSON.stringify({love,cps,lpc,multiplier,upgrades}));
+}
+function load(){
+  const s=JSON.parse(localStorage.getItem("loveSave"));
+  if(!s)return;
+  love=s.love;cps=s.cps;lpc=s.lpc;multiplier=s.multiplier;
+  s.upgrades.forEach((u,i)=>{upgrades[i].bought=u.bought;upgrades[i].cost=u.cost});
+}
+
+setInterval(()=>{love+=cps*multiplier;updateUI();save()},1000);
+
+const loveEl=document.getElementById("love");
+const cpsEl=document.getElementById("cps");
+const lpcEl=document.getElementById("lpc");
+const multEl=document.getElementById("mult");
+const shop=document.getElementById("shop");
+
+load();updateUI();
+
+/* ===== LO-FI AMBIENT + MUTE TOGGLE ===== */
+let audioStarted=false;
+let muted=false;
+let ctx,filter,gain;
+
+function startAmbient(){
+  if(audioStarted) return;
+  audioStarted=true;
+
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+
+  filter=ctx.createBiquadFilter();
+  filter.type="lowpass";
+  filter.frequency.value=800;
+
+  gain=ctx.createGain();
+  gain.gain.value=0.03;
+
+  filter.connect(gain).connect(ctx.destination);
+
+  [220,224].forEach(freq=>{
+    const o=ctx.createOscillator();
+    o.type="sine";
+    o.frequency.value=freq;
+    o.connect(filter);
+    o.start();
+  });
+}
+
+muteBtn.onclick=()=>{
+  muted=!muted;
+  if(gain) gain.gain.value=muted?0:0.03;
+  muteBtn.textContent=muted?"🔇 Music OFF":"🔊 Music ON";
+};
+
+document.addEventListener("click",startAmbient,{once:true});
+</script>
+</body>
+</html>
